@@ -1460,7 +1460,8 @@ function Fatality:CreateOption(OptionButton: ImageButton): Elements
 	end);
 
 	local UIElements: Elements = Fatality:CreateElements(ScrollingFrame,ScrollingFrame.ZIndex,Bindable);
-
+	UIElements._parent = ScrollingFrame;
+	UIElements._layout = UIListLayout;
 	return UIElements;
 end;
 
@@ -5801,16 +5802,20 @@ function Fatality.new(Window: Window)
 
 			BindEvent.Event:Connect(Toggle);
 
-			return Fatality:CreateElements(Elements,Elements.ZIndex,BindEvent,{
+			local ElementAPI = Fatality:CreateElements(Elements,Elements.ZIndex,BindEvent,{
 				Path = Menu.Name .. " > ".. Config.Name,
-				Memory = function(Name)
-					table.insert(Fatal.ElementContents,{
-						Name = Name,
-						Path = Menu.Name .. " > ".. Config.Name .. " > " .. Name,
-						_TAB = _B
-					});
-				end,
-			});
+					Memory = function(Name)
+						table.insert(Fatal.ElementContents,{
+							Name = Name,
+							Path = Menu.Name .. " > ".. Config.Name .. " > " .. Name,
+							_TAB = _B
+						});
+					end,
+				});
+			ElementAPI._parent = Elements;
+			ElementAPI._section = Section;
+			ElementAPI._layout = UIListLayout;
+			return ElementAPI;
 		end;
 
 		MenuLib.Root, MenuLib.Button, MenuLib.State = MenuLiber, MenuButton, _B;
@@ -7091,7 +7096,6 @@ local function install(Fatality, UserInputService, RunService)
     local createElements = Fatality.CreateElements
     function Fatality:CreateElements(parent, zIndex, event, search)
         local elements = createElements(self, parent, zIndex, event, search)
-        elements._parent = parent
         for _, method in ipairs({'AddToggle', 'AddButton'}) do
             local create, kind = elements[method], method == 'AddToggle' and 'Toggle' or 'Button'
             elements[method] = function(container, config)
@@ -7224,5 +7228,661 @@ end
 install(Fatality, UserInputService, RunService)
 end
 -- END FATALITY EXTENSIONS
+
+function Fatality:CreateWatermark(parent)
+	local RunService = game:GetService("RunService")
+	local Stats = game:GetService("Stats")
+	local Players = game:GetService("Players")
+	local Market = game:GetService("MarketplaceService")
+	local UIS = game:GetService("UserInputService")
+	local lp = Players.LocalPlayer
+
+	local wmGui = Instance.new("ScreenGui")
+	wmGui.Name = Fatality:RandomString()
+	wmGui.ResetOnSpawn = false
+	wmGui.IgnoreGuiInset = true
+	wmGui.ZIndexBehavior = Enum.ZIndexBehavior.Global
+	wmGui.DisplayOrder = 9999
+	wmGui.Parent = (gethui and gethui()) or game:GetService("CoreGui")
+	pcall(protect_gui, wmGui)
+
+	if parent then
+		parent.Destroying:Connect(function()
+			wmGui:Destroy()
+		end)
+	end
+
+	local Watermark = Instance.new("Frame")
+	Watermark.Name = Fatality:RandomString()
+	Watermark.Parent = wmGui
+	Watermark.AnchorPoint = Vector2.new(1, 0)
+	Watermark.Position = UDim2.new(1, -14, 0, 14)
+	Watermark.Size = UDim2.new(0, 220, 0, 34)
+	Watermark.BackgroundColor3 = Fatality.Colors.Black
+	Watermark.BackgroundTransparency = 0.05
+	Watermark.BorderSizePixel = 0
+	Watermark.ZIndex = 300
+	Watermark.Active = true
+	Fatality:RegisterColorElement("Black", Watermark)
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 5)
+	corner.Parent = Watermark
+
+	local bgGrad = Instance.new("UIGradient")
+	bgGrad.Rotation = 90
+	bgGrad.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(150, 150, 150))
+	bgGrad.Parent = Watermark
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Fatality.Colors.Border
+	stroke.Thickness = 1
+	stroke.Transparency = 0.1
+	stroke.Parent = Watermark
+	Fatality:RegisterColorElement("Border", stroke, "Color")
+
+	local accent = Instance.new("Frame")
+	accent.Name = Fatality:RandomString()
+	accent.Parent = Watermark
+	accent.BackgroundColor3 = Fatality.Colors.Main
+	accent.BorderSizePixel = 0
+	accent.Position = UDim2.new(0, 0, 0, 0)
+	accent.Size = UDim2.new(1, 0, 0, 1)
+	accent.ZIndex = 303
+	Fatality:RegisterColorElement("Main", accent)
+
+	local accentCorner = Instance.new("UICorner")
+	accentCorner.CornerRadius = UDim.new(1, 0)
+	accentCorner.Parent = accent
+
+	local accentGrad = Instance.new("UIGradient")
+	accentGrad.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.5, 0),
+		NumberSequenceKeypoint.new(1, 1)
+	})
+	accentGrad.Parent = accent
+
+	local Content = Instance.new("Frame")
+	Content.Name = Fatality:RandomString()
+	Content.Parent = Watermark
+	Content.BackgroundTransparency = 1
+	Content.AnchorPoint = Vector2.new(0, 0.5)
+	Content.Position = UDim2.new(0, 10, 0.5, 1)
+	Content.Size = UDim2.new(0, 0, 1, 0)
+	Content.AutomaticSize = Enum.AutomaticSize.X
+	Content.ZIndex = 302
+
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.VerticalAlignment = Enum.VerticalAlignment.Center
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = UDim.new(0, 10)
+	layout.Parent = Content
+
+	Content:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		Watermark.Size = UDim2.new(0, math.floor(Content.AbsoluteSize.X + 20), 0, 34)
+	end)
+
+	local order = 0
+	local function nextOrder()
+		order = order + 1
+		return order
+	end
+
+	local shBox = Instance.new("Frame")
+	shBox.Name = Fatality:RandomString()
+	shBox.Parent = Content
+	shBox.AutomaticSize = Enum.AutomaticSize.X
+	shBox.Size = UDim2.new(0, 0, 0, 22)
+	shBox.BackgroundColor3 = Fatality.Colors.Element
+	shBox.BackgroundTransparency = 0.1
+	shBox.BorderSizePixel = 0
+	shBox.ZIndex = 303
+	shBox.LayoutOrder = nextOrder()
+	Fatality:RegisterColorElement("Element", shBox)
+
+	local shBoxStroke = Instance.new("UIStroke")
+	shBoxStroke.Color = Fatality.Colors.Main
+	shBoxStroke.Thickness = 1
+	shBoxStroke.Transparency = 0.55
+	shBoxStroke.Parent = shBox
+	Fatality:RegisterColorElement("Main", shBoxStroke, "Color")
+
+	local shCorner = Instance.new("UICorner")
+	shCorner.CornerRadius = UDim.new(0, 4)
+	shCorner.Parent = shBox
+
+	local shPad = Instance.new("UIPadding")
+	shPad.PaddingLeft = UDim.new(0, 7)
+	shPad.PaddingRight = UDim.new(0, 7)
+	shPad.Parent = shBox
+
+	local shText = Instance.new("TextLabel")
+	shText.Name = Fatality:RandomString()
+	shText.Parent = shBox
+	shText.AutomaticSize = Enum.AutomaticSize.X
+	shText.Size = UDim2.new(0, 0, 1, 0)
+	shText.BackgroundTransparency = 1
+	shText.FontFace = Fatality.FontSemiBold
+	shText.Text = "SH"
+	shText.TextColor3 = Fatality.Colors.Main
+	shText.TextSize = 14
+	shText.ZIndex = 304
+	Fatality:RegisterColorElement("Main", shText, "TextColor3")
+
+	local function makeDivider()
+		local d = Instance.new("Frame")
+		d.Name = Fatality:RandomString()
+		d.Parent = Content
+		d.Size = UDim2.new(0, 1, 0, 16)
+		d.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+		d.BackgroundTransparency = 0.86
+		d.BorderSizePixel = 0
+		d.ZIndex = 303
+		d.LayoutOrder = nextOrder()
+	end
+
+	local function makeSection(iconId)
+		local sec = Instance.new("Frame")
+		sec.Name = Fatality:RandomString()
+		sec.Parent = Content
+		sec.AutomaticSize = Enum.AutomaticSize.X
+		sec.Size = UDim2.new(0, 0, 1, 0)
+		sec.BackgroundTransparency = 1
+		sec.ZIndex = 303
+		sec.LayoutOrder = nextOrder()
+
+		local sl = Instance.new("UIListLayout")
+		sl.FillDirection = Enum.FillDirection.Horizontal
+		sl.VerticalAlignment = Enum.VerticalAlignment.Center
+		sl.SortOrder = Enum.SortOrder.LayoutOrder
+		sl.Padding = UDim.new(0, 6)
+		sl.Parent = sec
+
+		local icon = Instance.new("ImageLabel")
+		icon.Name = Fatality:RandomString()
+		icon.Parent = sec
+		icon.BackgroundTransparency = 1
+		icon.Size = UDim2.new(0, 14, 0, 14)
+		icon.Image = "rbxassetid://" .. tostring(iconId)
+		icon.ImageColor3 = Color3.fromRGB(228, 228, 228)
+		icon.ZIndex = 304
+		icon.LayoutOrder = 1
+
+		local txt = Instance.new("TextLabel")
+		txt.Name = Fatality:RandomString()
+		txt.Parent = sec
+		txt.AutomaticSize = Enum.AutomaticSize.X
+		txt.Size = UDim2.new(0, 0, 1, 0)
+		txt.BackgroundTransparency = 1
+		txt.FontFace = Fatality.FontSemiBold
+		txt.Text = ""
+		txt.TextColor3 = Color3.fromRGB(228, 228, 228)
+		txt.TextSize = 13
+		txt.TextYAlignment = Enum.TextYAlignment.Center
+		txt.ZIndex = 304
+		txt.LayoutOrder = 2
+
+		return icon, txt
+	end
+
+	makeDivider()
+	local _, userText = makeSection(119713822992150)
+	userText.Text = lp.Name
+
+	makeDivider()
+	local _, placeText = makeSection(120620848266512)
+	placeText.Text = "..."
+	task.spawn(function()
+		local ok, info = pcall(function()
+			return Market:GetProductInfo(game.PlaceId)
+		end)
+		if ok and info and info.Name then
+			placeText.Text = info.Name
+		else
+			placeText.Text = "Game"
+		end
+	end)
+
+	makeDivider()
+	local pingIcon, pingText = makeSection(126197135689656)
+	pingText.Text = "0 ms"
+
+	makeDivider()
+	local memIcon, memText = makeSection(105237370909681)
+	memText.Text = "0 mb"
+
+	makeDivider()
+	local fpsIcon, fpsText = makeSection(107723459729315)
+	fpsText.Text = "0 fps"
+
+	local dragging = false
+	local dragStart, startPos
+
+	Watermark.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = Watermark.Position
+		end
+	end)
+
+	UIS.InputEnded:Connect(function(input)
+		if (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) and dragging then
+			dragging = false
+		end
+	end)
+
+	UIS.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local delta = input.Position - dragStart
+			local position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+			Fatality:CreateAnimation(Watermark, 0.1, nil, { Position = position })
+		end
+	end)
+
+	local acc = 1
+	local frames = 0
+	local con
+	con = RunService.Heartbeat:Connect(function(dt)
+		if not Watermark.Parent then
+			con:Disconnect()
+			return
+		end
+
+		frames = frames + 1
+		acc = acc + dt
+		if acc >= 0.5 then
+			local elapsed = acc
+			acc = 0
+
+			local mem = 0
+			pcall(function()
+				mem = math.floor(Stats:GetTotalMemoryUsageMb())
+			end)
+			memText.Text = mem .. " mb"
+
+			local fps = math.floor(frames / elapsed + 0.5)
+			frames = 0
+			fpsText.Text = fps .. " fps"
+
+			local ping = 0
+			pcall(function()
+				ping = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue())
+			end)
+
+			local id, col
+			if ping <= 60 then
+				id, col = 126197135689656, Color3.fromRGB(90, 255, 140)
+			elseif ping <= 120 then
+				id, col = 93347669262895, Color3.fromRGB(160, 230, 90)
+			elseif ping <= 200 then
+				id, col = 75062813653519, Color3.fromRGB(255, 170, 60)
+			else
+				id, col = 84665611291998, Color3.fromRGB(255, 85, 95)
+			end
+
+			pingIcon.Image = "rbxassetid://" .. tostring(id)
+			pingIcon.ImageColor3 = col
+			pingText.TextColor3 = col
+			pingText.Text = ping .. " ms"
+		end
+	end)
+
+	Fatality.WatermarkFrame = Watermark
+	return Watermark
+end
+
+
+--[[
+    Necro compatibility layer for Fatality 1.7.
+    Keeps the original Necro gameplay logic while translating its UI calls
+    to Fatality's native AddMenu/AddSection/Add* API.
+]]
+function Fatality:CreateNecroWindow(options)
+    options = options or {}
+    local size = options.Size or Vector2.new(760, 560)
+    local window = Fatality.new({
+        Name = options.Title or "necro",
+        Scale = UDim2.fromOffset(size.X, size.Y),
+        Keybind = options.MenuKey or Enum.KeyCode.RightShift,
+        Expire = "never",
+    })
+    local root = Fatality.Windows[#Fatality.Windows]
+
+    local function decorateItem(frame, section)
+        if not frame then return nil end
+        local item = { Frame = frame, Section = section, Visible = frame.Visible }
+        return item
+    end
+
+    local function capture(parent, before)
+        if not parent then return nil end
+        for _, child in ipairs(parent:GetChildren()) do
+            if not before[child] and child:IsA("GuiObject") then
+                return child
+            end
+        end
+        return nil
+    end
+
+    local function snapshot(parent)
+        local result = {}
+        if parent then
+            for _, child in ipairs(parent:GetChildren()) do result[child] = true end
+        end
+        return result
+    end
+
+    local wrapElements
+    local function decorateResponse(response, frame, section, isKeybind)
+        if type(response) ~= "table" then return response end
+        if frame then
+            response.Item = decorateItem(frame, section)
+            response.ElementFrame = frame
+        end
+        response.Instance = response.Instance or frame
+
+        if response.Option and not response.Gear then
+            response.Gear = wrapElements(response.Option, response.Option._parent, section)
+        end
+
+        if response.SetValue and not response.Set then
+            response.Set = function(self, value, silent)
+                if type(value) == "table" and value.Color then
+                    return self:SetValue(value.Color, value.Transparency or 0)
+                elseif typeof(value) == "Color3" then
+                    return self:SetValue(value, 0)
+                end
+                return self:SetValue(value)
+            end
+        end
+        if isKeybind then
+            local initial
+            pcall(function() initial = response:GetValue() end)
+            response.Key = initial
+            response.Listening = false
+        end
+        function response:SetVisible(value)
+            if self.Item and self.Item.Frame then
+                self.Item.Visible = value == true
+                self.Item.Frame.Visible = value == true
+                if self.Item.Section and self.Item.Section.Layout then
+                    self.Item.Section:Layout(true)
+                end
+            end
+            return self
+        end
+        return response
+    end
+
+    wrapElements = function(native, parent, section)
+        local api = {}
+        api._native = native
+        api._parent = parent or (native and native._parent)
+        api._section = section
+        local function currentSection()
+            return section or api._sectionCompat or api
+        end
+
+        local function add(method, config, kind)
+            config = config or {}
+            local targetParent = api._parent
+            local before = snapshot(targetParent)
+            local nativeConfig = table.clone(config)
+            nativeConfig.Name = nativeConfig.Name or kind
+            nativeConfig.Option = nativeConfig.Option == true or nativeConfig.Gear == true
+            nativeConfig.Gear = nil
+
+            if kind == "Dropdown" then
+                nativeConfig.Values = nativeConfig.Options or nativeConfig.Values or {}
+                nativeConfig.Options = nil
+                nativeConfig.Multi = nativeConfig.Multi == true or nativeConfig.MultiSelect == true
+            elseif kind == "Slider" then
+                nativeConfig.Round = nativeConfig.Round or nativeConfig.Decimals or 0
+                nativeConfig.Type = nativeConfig.Type or nativeConfig.Suffix or ""
+            elseif kind == "ColorPicker" then
+                nativeConfig.Transparency = nativeConfig.Transparency or 0
+            end
+
+            local originalCallback = nativeConfig.Callback
+            if kind == "Keybind" then
+                local response
+                nativeConfig.Callback = function(value)
+                    local key = value
+                    if type(value) == "string" then
+                        local ok, enumKey = pcall(function() return Enum.KeyCode[value] end)
+                        if ok and enumKey then key = enumKey end
+                    end
+                    if response then response.Key = key end
+                    if originalCallback then originalCallback(value) end
+                end
+                response = native[method](native, nativeConfig)
+                local frame = capture(targetParent, before)
+                return decorateResponse(response, frame, currentSection(), true)
+            end
+
+            local response = native[method](native, nativeConfig)
+            local frame = capture(targetParent, before)
+            return decorateResponse(response, frame, currentSection(), false)
+        end
+
+        function api:Toggle(config) return add("AddToggle", config, "Toggle") end
+        function api:Slider(config) return add("AddSlider", config, "Slider") end
+        function api:Button(config) return add("AddButton", config, "Button") end
+        function api:Colorpicker(config) return add("AddColorPicker", config, "ColorPicker") end
+        function api:Dropdown(config) return add("AddDropdown", config, "Dropdown") end
+        function api:Keybind(config) return add("AddKeybind", config, "Keybind") end
+
+        function api:Textbox(config)
+            config = config or {}
+            local host = api._parent
+            if not host then return nil end
+            local frame = Instance.new("Frame")
+            frame.Name = "NecroTextbox"
+            frame.BackgroundTransparency = 1
+            frame.BorderSizePixel = 0
+            frame.Size = UDim2.new(1, -25, 0, 38)
+            frame.Parent = host
+
+            local label = Instance.new("TextLabel")
+            label.BackgroundTransparency = 1
+            label.Position = UDim2.fromOffset(0, 0)
+            label.Size = UDim2.new(1, 0, 0, 15)
+            label.Font = Enum.Font.Gotham
+            label.TextSize = 12
+            label.TextXAlignment = Enum.TextXAlignment.Left
+            label.TextColor3 = Color3.fromRGB(235, 235, 235)
+            label.Text = tostring(config.Name or "Input")
+            label.Parent = frame
+
+            local box = Instance.new("TextBox")
+            box.ClearTextOnFocus = false
+            box.BackgroundColor3 = Fatality.Colors.Black
+            box.BorderSizePixel = 0
+            box.Position = UDim2.fromOffset(0, 17)
+            box.Size = UDim2.new(1, 0, 0, 21)
+            box.Font = Enum.Font.Gotham
+            box.TextSize = 11
+            box.TextXAlignment = Enum.TextXAlignment.Left
+            box.TextColor3 = Color3.fromRGB(245, 245, 245)
+            box.PlaceholderText = tostring(config.Placeholder or "")
+            box.Text = tostring(config.Default or "")
+            box.Parent = frame
+            local padding = Instance.new("UIPadding")
+            padding.PaddingLeft = UDim.new(0, 6)
+            padding.Parent = box
+            local corner = Instance.new("UICorner")
+            corner.CornerRadius = UDim.new(0, 3)
+            corner.Parent = box
+
+            local response = {
+                Instance = box,
+                Item = decorateItem(frame, currentSection()),
+                GetValue = function() return box.Text end,
+                Set = function(_, value) box.Text = tostring(value or "") end,
+                SetValue = function(_, value) box.Text = tostring(value or "") end,
+            }
+            box.FocusLost:Connect(function(enterPressed)
+                if config.Callback then config.Callback(box.Text, enterPressed) end
+            end)
+            return response
+        end
+
+        function api:Label(config)
+            config = config or {}
+            local host = api._parent
+            if not host then return nil end
+            local frame = Instance.new("Frame")
+            frame.BackgroundTransparency = 1
+            frame.BorderSizePixel = 0
+            frame.Size = UDim2.new(1, -20, 0, config.Height or 20)
+            frame.Parent = host
+            local label = Instance.new("TextLabel")
+            label.BackgroundTransparency = 1
+            label.Size = UDim2.new(1, 0, 1, 0)
+            label.Font = Enum.Font.Gotham
+            label.TextSize = 12
+            label.TextWrapped = true
+            label.RichText = config.RichText == true
+            label.TextXAlignment = Enum.TextXAlignment.Left
+            label.TextYAlignment = Enum.TextYAlignment.Center
+            label.TextColor3 = Color3.fromRGB(225, 225, 225)
+            label.Text = tostring(config.Name or "")
+            label.Parent = frame
+            return { Instance = label, Item = decorateItem(frame, currentSection()), Set = function(_, value) label.Text = tostring(value) end }
+        end
+
+        function api:Divider()
+            local host = api._parent
+            if not host then return end
+            local frame = Instance.new("Frame")
+            frame.BorderSizePixel = 0
+            frame.BackgroundColor3 = Fatality.Colors.Border
+            frame.Size = UDim2.new(1, -20, 0, 1)
+            frame.Parent = host
+            return { Item = decorateItem(frame, currentSection()), Instance = frame }
+        end
+
+        function api:_item(height, name, _, visible)
+            local host = api._parent
+            assert(host, "Fatality section container missing")
+            local frame = Instance.new("Frame")
+            frame.Name = tostring(name or "CustomItem")
+            frame.BackgroundTransparency = 1
+            frame.BorderSizePixel = 0
+            frame.Size = UDim2.new(1, -20, 0, math.max(0, tonumber(height) or 20))
+            frame.Visible = true -- custom preview widgets must remain visible; legacy fourth arg is not visibility
+            frame.Parent = host
+            return decorateItem(frame, currentSection())
+        end
+
+        function api:Layout()
+            if native and native._layout and native._section and native._parent then
+                local height = native._layout.AbsoluteContentSize.Y + 20
+                native._section.Size = UDim2.new(1, 0, 0, height)
+            end
+            return api
+        end
+
+        return api
+    end
+
+    local nativeAddMenu = window.AddMenu
+    function window:Tab(tabOptions)
+        tabOptions = tabOptions or {}
+        local menu = nativeAddMenu(self, {
+            Name = tabOptions.Name or "TAB",
+            Icon = tabOptions.Icon or "folder",
+            AutoFill = false,
+        })
+        local tab = { _menu = menu, Name = tabOptions.Name or "TAB" }
+        local count = 0
+        function tab:Section(sectionOptions)
+            sectionOptions = sectionOptions or {}
+            count += 1
+            local side = sectionOptions.Side
+            local position = sectionOptions.Position
+            if type(side) == "number" then
+                position = ({[1] = "left", [2] = "center", [3] = "right"})[math.clamp(math.floor(side), 1, 3)]
+            elseif type(side) == "string" then
+                position = side
+            end
+            if not position then
+                position = ({"left", "center", "right"})[((count - 1) % 3) + 1]
+            end
+            local nativeElements = menu:AddSection({
+                Name = sectionOptions.Name or "SECTION",
+                Position = position,
+                Height = sectionOptions.Height or 0,
+            })
+            local section = wrapElements(nativeElements, nativeElements._parent, nil)
+            section.Name = sectionOptions.Name or "SECTION"
+            section._native = nativeElements
+            section._section = nativeElements._section
+            section._layout = nativeElements._layout
+            section.Layout = function()
+                if section._layout and section._section then
+                    section._section.Size = UDim2.new(1, 0, 0, section._layout.AbsoluteContentSize.Y + 20)
+                end
+            end
+            -- Rebind the item helper to this compatibility section.
+            section._sectionCompat = section
+            local originalItem = section._item
+            section._item = function(self, ...)
+                local item = originalItem(self, ...)
+                item.Section = section
+                return item
+            end
+            return section
+        end
+        return tab
+    end
+
+    function window:Notify(config)
+        config = config or {}
+        return self.Notifier:Notify({
+            Title = config.Title or "necro",
+            Content = config.Text or config.Content or "",
+            Duration = config.Duration or 3,
+            Icon = config.Icon or "info",
+        })
+    end
+
+    function window:OnUnload(callback)
+        if root and root.Destroying then
+            root.Destroying:Connect(callback)
+        end
+    end
+
+    function window:Destroy()
+        if root and root.Parent then root:Destroy() end
+    end
+
+    function window:BuildSettings(settingsTab)
+        local configApi = self:AddConfig()
+        if configApi and type(configApi.Init) == "function" then
+            pcall(function() configApi.Init("necro", "necro") end)
+        end
+        if settingsTab and settingsTab.Section then
+            local section = settingsTab:Section({Name = "Library", Side = 1})
+            section:Label({Name = "Fatality config storage is initialized."})
+            section:Button({
+                Name = "Open configs",
+                Callback = function()
+                    if configApi and configApi.Open then configApi.Open() end
+                end,
+            })
+        end
+        return configApi
+    end
+
+    pcall(function()
+        Fatality:CreateWatermark(root)
+    end)
+    return window
+end
+
 
 return Fatality;
