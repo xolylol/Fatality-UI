@@ -7091,6 +7091,7 @@ local function install(Fatality, UserInputService, RunService)
     local createElements = Fatality.CreateElements
     function Fatality:CreateElements(parent, zIndex, event, search)
         local elements = createElements(self, parent, zIndex, event, search)
+        elements._parent = parent
         for _, method in ipairs({'AddToggle', 'AddButton'}) do
             local create, kind = elements[method], method == 'AddToggle' and 'Toggle' or 'Button'
             elements[method] = function(container, config)
